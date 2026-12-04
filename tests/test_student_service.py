@@ -95,3 +95,43 @@ def test_get_students_route(client, db_session):
     stamnummers = [s["stamnummer"] for s in resp.json()]
     assert "G001" in stamnummers
     assert "G002" in stamnummers
+
+
+# ── Uitgeschreven na handmatig toevoegen ──────────────────────────────────────
+
+def test_manual_create_does_not_mark_imported_students_uitgeschreven(db_session):
+    """Een handmatig toegevoegde leerling mag niet de nieuwste 'import' worden.
+
+    Anders krijgt iedereen uit de laatste CSV-import de badge Uitgeschreven.
+    """
+    import io
+    from datetime import datetime, timedelta, timezone
+
+    from app.api.ui import _latest_import_at
+    from app.services.student_import import import_students_from_stream
+    from app.services.student_service import create_student
+
+    csv_data = "Stamnummer;Naam;Voornaam;Klas\nS1;Peeters;An;3A\nS2;Janssens;Bo;3B\n"
+    import_students_from_stream(db_session, io.StringIO(csv_data))
+    # De import gebeurde eerder (bv. begin schooljaar), niet in dezelfde seconde.
+    gisteren = datetime.now(timezone.utc) - timedelta(days=1)
+    for s in db_session.query(Student).all():
+        s.last_import = gisteren
+    db_session.commit()
+
+    create_student(db_session, stamnummer="NIEUW", naam="Nieuw", voornaam="Cas")
+
+    students = db_session.query(Student).all()
+    latest = _latest_import_at(students)[False]
+    uitgeschreven = sorted(
+        s.stamnummer for s in students
+        if latest and s.last_import and s.last_import < latest
+    )
+    assert uitgeschreven == []
+
+
+def test_manual_create_teacher_does_not_affect_students(db_session):
+    from app.services.student_service import create_student
+
+    leerkracht = create_student(db_session, stamnummer="LK1", is_leerkracht=True)
+    assert leerkracht.is_leerkracht

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.student import Student
@@ -58,10 +58,18 @@ def create_student(
     if session.get(Student, normalized) is not None:
         raise StudentAlreadyExistsError(f"Student {normalized} bestaat al.")
 
+    # Neem het tijdstip van de laatste import van dezelfde groep over, niet
+    # "nu": anders wordt deze ene persoon de nieuwste import en krijgt iedereen
+    # uit de echte CSV-import de badge "Uitgeschreven".
+    group_latest = session.scalar(
+        select(func.max(Student.last_import)).where(
+            Student.is_leerkracht == is_leerkracht
+        )
+    )
     student = Student(
         stamnummer=normalized,
         is_leerkracht=is_leerkracht,
-        last_import=datetime.now(timezone.utc),
+        last_import=group_latest or datetime.now(timezone.utc),
     )
     for key in _EDITABLE_FIELDS:
         value = fields.get(key)
