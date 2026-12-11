@@ -78,3 +78,31 @@ def test_issue_list_search_matches_entries_and_solution(client, db_session):
     issue = _setup(client, db_session)
     assert [i["id"] for i in list_issues(db_session, search="garantieaanvraag")] == [issue["id"]]
     assert [i["id"] for i in list_issues(db_session, search="leverancier")] == [issue["id"]]
+
+
+def _issue(client, serial: str, reported_date: str) -> dict:
+    resp = client.post("/api/laptop-issues", json={
+        "serial_number": serial, "description": "Defect", "reported_date": reported_date,
+    })
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+def test_sidebar_sorted_by_newest_ticket_first(client, db_session):
+    _issue(client, "SORT_OLD", "2026-01-05")
+    _issue(client, "SORT_NEW", "2026-11-20")
+    _issue(client, "SORT_MID", "2026-06-01")
+    # An old laptop that just got a new ticket moves to the top.
+    _issue(client, "SORT_OLD", "2026-12-01")
+    result = list_laptops_with_issues(db_session, statuses=["aangemeld", "open"])
+    assert [r["serial_number"] for r in result] == ["SORT_OLD", "SORT_NEW", "SORT_MID"]
+
+
+def test_sidebar_sort_ignores_tickets_outside_selected_statuses(client, db_session):
+    _issue(client, "SORT_A", "2026-03-01")
+    newer = _issue(client, "SORT_A", "2026-12-01")
+    resp = client.patch(f"/api/laptop-issues/{newer['id']}", json={"status": "gesloten"})
+    assert resp.status_code == 200, resp.text
+    _issue(client, "SORT_B", "2026-06-01")
+    result = list_laptops_with_issues(db_session, statuses=["aangemeld"])
+    assert [r["serial_number"] for r in result] == ["SORT_B", "SORT_A"]

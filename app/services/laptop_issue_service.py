@@ -276,6 +276,9 @@ def list_laptops_with_issues(
             func.count(case((LaptopIssue.status == "open", 1))).label("open_count"),
             func.count(case((LaptopIssue.status == "gesloten", 1))).label("gesloten_count"),
             func.count(case((LaptopIssue.status == "aangemeld", 1))).label("aangemeld_count"),
+            # Newest ticket within the selected statuses, used for sorting.
+            func.max(case((LaptopIssue.status.in_(statuses), LaptopIssue.reported_date))).label("latest_date"),
+            func.max(case((LaptopIssue.status.in_(statuses), LaptopIssue.id))).label("latest_id"),
         )
         .group_by(LaptopIssue.serial_number)
         .subquery()
@@ -296,7 +299,11 @@ def list_laptops_with_issues(
             and_(Laptop.serial_number == counts.c.serial_number, Laptop.unlinked_at.is_(None)),
         )
         .outerjoin(Student, Student.stamnummer == Laptop.stamnummer)
-        .order_by(counts.c.open_count.desc(), counts.c.serial_number)
+        .order_by(
+            counts.c.latest_date.desc(),
+            counts.c.latest_id.desc(),
+            counts.c.serial_number,
+        )
     )
 
     status_col_map = {
