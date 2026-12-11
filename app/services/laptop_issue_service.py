@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Optional
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import String, and_, case, cast, exists, func, or_, select
 from sqlalchemy.orm import Session, aliased
 
 from app.models.laptop import Laptop
@@ -47,6 +47,41 @@ def _validate_reserve_laptop(db: Session, reserve_laptop_id: int) -> Laptop:
     return laptop
 
 
+def _student_search_condition(q: str):
+    """Match on the student currently linked to the laptop."""
+    return or_(
+        Student.naam.ilike(q),
+        Student.voornaam.ilike(q),
+        (Student.voornaam + " " + Student.naam).ilike(q),
+        (Student.naam + " " + Student.voornaam).ilike(q),
+        Student.klas.ilike(q),
+        Student.stamnummer.ilike(q),
+        Student.afkorting.ilike(q),
+    )
+
+
+def _issue_search_condition(q: str):
+    """Match on every data field of a ticket: its own columns, timeline entries and reserve laptop."""
+    # Own alias: the callers already join Laptop for the linked student.
+    reserve = aliased(Laptop)
+    return or_(
+        LaptopIssue.serial_number.ilike(q),
+        LaptopIssue.description.ilike(q),
+        LaptopIssue.solution.ilike(q),
+        LaptopIssue.category.ilike(q),
+        LaptopIssue.status.ilike(q),
+        cast(LaptopIssue.reported_date, String).ilike(q),
+        exists().where(
+            LaptopIssueEntry.issue_id == LaptopIssue.id,
+            LaptopIssueEntry.text.ilike(q),
+        ),
+        exists().where(
+            reserve.id == LaptopIssue.reserve_laptop_id,
+            or_(reserve.alias.ilike(q), reserve.serial_number.ilike(q)),
+        ),
+    )
+
+
 def list_issues(
     db: Session,
     search: str = "",
@@ -80,13 +115,7 @@ def list_issues(
 
     if search:
         q = f"%{search}%"
-        stmt = stmt.where(
-            or_(
-                LaptopIssue.serial_number.ilike(q),
-                Student.naam.ilike(q),
-                Student.voornaam.ilike(q),
-            )
-        )
+        stmt = stmt.where(or_(_issue_search_condition(q), _student_search_condition(q)))
 
     rows = db.execute(stmt).all()
     return [
@@ -284,13 +313,18 @@ def list_laptops_with_issues(
 
     if search:
         q = f"%{search}%"
-        stmt = stmt.where(
-            or_(
-                counts.c.serial_number.ilike(q),
-                Student.naam.ilike(q),
-                Student.voornaam.ilike(q),
+        # A laptop matches when its student matches, or when one of its tickets
+        # within the selected statuses matches on any ticket field.
+        matching_issue = (
+            select(LaptopIssue.id)
+            .where(
+                LaptopIssue.serial_number == counts.c.serial_number,
+                LaptopIssue.status.in_(statuses),
+                _issue_search_condition(q),
             )
+            .exists()
         )
+        stmt = stmt.where(or_(_student_search_condition(q), matching_issue))
 
     rows = db.execute(stmt).all()
     return [
