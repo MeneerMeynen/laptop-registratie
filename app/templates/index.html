@@ -634,6 +634,9 @@
           </select>
         </div>
 
+        <div class="lt-manage-count" aria-live="polite" x-show="laptopManageCount !== null" x-cloak
+             x-text="laptopManageCount === 1 ? '1 laptop' : laptopManageCount + ' laptops'"></div>
+
         <!-- Laptop tabel -->
         <div style="overflow-x:auto; margin-top:8px;">
           <table class="lt-manage-table">

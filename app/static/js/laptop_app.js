@@ -92,6 +92,7 @@ function laptopApp() {
     laptopManageFilter: 'all',
     laptopManageKind:   'all',
     laptopManageCols:   { serial: '', student: '', klas: '', status: '', acc: '', date: '' },
+    laptopManageCount:  null,  // aantal laptops dat aan de huidige filters voldoet
     showNewLaptopForm:  false,
     newLaptopSerial:    '',
     newLaptopStamnummer:'',
@@ -158,6 +159,9 @@ function laptopApp() {
       document.body.addEventListener('htmx:afterSwap', (e) => {
         const list = Object.keys(SORT_LISTS).find(k => SORT_LISTS[k].target === e.detail.target.id);
         if (list) this.applySort(list);
+        if (e.detail.target.id === 'manage-laptop-list') {
+          this.laptopManageCount = e.detail.target.querySelectorAll('tr.lt-manage-row').length;
+        }
       });
       document.documentElement.setAttribute('data-theme', this.theme);
       this.newLaptopReturnedAt = this.todayISO();

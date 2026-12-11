@@ -685,6 +685,7 @@ a { color: inherit; text-decoration: none; }
   gap: 8px; margin-bottom: 14px;
 }
 .stu-search select.input { width: auto; padding: 0 10px; }
+.lt-manage-count { font-size: 12px; color: var(--muted); margin: -6px 0 0; }
 @media (max-width: 600px) {
   .stu-search { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
   .stu-search > :first-child { grid-column: 1 / -1; }
